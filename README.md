@@ -64,6 +64,13 @@ jobs:
 | label                 | The label for GitHub issues that the GitHub Action creates                                       | false    | github-workflows-metrics |
 | token                 | The GitHub token used to create an authenticated client                                          | false    | ${{ github.token }}      |
 
+## Summary table
+
+The issue also shows a table with one row per measured workflow: the number of runs, the success rate,
+the 50th, 90th, and maximum duration, and how the average duration in the second half of the period
+compares with the first half. Runs longer than 6 hours are excluded from both the table and the charts,
+and the success rate is not shown when `status` is specified.
+
 ## Caveat
 
 GitHub Workflows Metrics calculates the duration of each GitHub workflow using `run_started_at` and `updated_at` via

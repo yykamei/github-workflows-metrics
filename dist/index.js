@@ -29313,7 +29313,7 @@ module.exports = {
 __nccwpck_require__.a(module, async (__webpack_handle_async_dependencies__, __webpack_async_result__) => { try {
 __nccwpck_require__.r(__webpack_exports__);
 /* harmony import */ var _actions_core__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(6257);
-/* harmony import */ var _main__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(1934);
+/* harmony import */ var _main__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(7005);
 
 
 try {
@@ -29329,7 +29329,7 @@ __webpack_async_result__();
 
 /***/ }),
 
-/***/ 1934:
+/***/ 7005:
 /***/ ((__unused_webpack_module, __webpack_exports__, __nccwpck_require__) => {
 
 "use strict";
@@ -33721,21 +33721,33 @@ const rangeToCreated = (range) => {
 };
 
 ;// CONCATENATED MODULE: ./src/GitHubIssueContent.ts
+const SUMMARY_HEADER = `| Workflow | Runs | Success | p50 | p90 | Max | Trend (first → second half) |
+| --- | --- | --- | --- | --- | --- | --- |`;
 class GitHubIssueContent {
-    charts;
+    metrics;
     title;
     assignees;
     labels;
-    constructor(charts, title, assignees, labels) {
-        this.charts = charts;
+    constructor(metrics, title, assignees, labels) {
+        this.metrics = metrics;
         this.title = title;
         this.assignees = assignees;
         this.labels = labels;
     }
     get body() {
-        const chunks = this.charts.map((c) => {
-            return c.visualize();
-        });
+        const chunks = [];
+        const rows = this.metrics
+            .filter((metric) => !metric.isEmpty)
+            .map((metric) => metric.summaryRow);
+        if (rows.length > 0) {
+            chunks.push([SUMMARY_HEADER, ...rows].join("\n"));
+        }
+        for (const metric of this.metrics) {
+            const chart = metric.chartMarkdown;
+            if (chart) {
+                chunks.push(chart);
+            }
+        }
         return chunks.join("\n");
     }
 }
@@ -33891,7 +33903,43 @@ class Input {
     }
 }
 
+;// CONCATENATED MODULE: ./src/MarkdownEscaping.ts
+/**
+ * Escapes untrusted text before it is embedded in the Markdown fragments of an
+ * issue body.
+ *
+ * `escapeTableCell` neutralizes HTML, code spans, link syntax, and table cell
+ * separators so a workflow name cannot alter the generated report.
+ * `escapeMermaidTitle` keeps a value inside a Mermaid title instead of letting
+ * it close the chart.
+ *
+ * ```ts
+ * const row = `| ${escapeTableCell(workflow.name)} |`;
+ * const chart = `    title "${escapeMermaidTitle(workflow.name)}"`;
+ * ```
+ */
+const escapeTableCell = (value) => {
+    return value
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/@/g, "&#64;")
+        .replace(/`/g, "&#96;")
+        .replace(/\\/g, "\\\\")
+        .replace(/\|/g, "\\|")
+        .replace(/\[/g, "\\[")
+        .replace(/\]/g, "\\]")
+        .replace(/[\r\n]+/g, " ");
+};
+const escapeMermaidTitle = (value) => {
+    return value
+        .replace(/\\/g, "\\\\")
+        .replace(/"/g, '\\"')
+        .replace(/[\r\n]+/g, " ");
+};
+
 ;// CONCATENATED MODULE: ./src/MermaidXYChart.ts
+
 const MAX_QUEUE_TIME_SECONDS = 60 * 60 * 6;
 class MermaidXYChart {
     workflow;
@@ -33972,12 +34020,6 @@ ${plot}
 `;
     }
 }
-const escapeMermaidTitle = (value) => {
-    return value
-        .replace(/\\/g, "\\\\")
-        .replace(/"/g, '\\"')
-        .replace(/[\r\n]+/g, " ");
-};
 const aggregate = (method, seconds) => {
     switch (method) {
         case "average":
@@ -34003,6 +34045,94 @@ const getMedian = (seconds) => {
 const getMin = (seconds) => Math.min(...seconds);
 const getMax = (seconds) => Math.max(...seconds);
 
+;// CONCATENATED MODULE: ./src/WorkflowMetrics.ts
+
+
+
+/**
+ * Metrics for a single workflow: its chart and one row of the summary table.
+ *
+ * Build it from a workflow, its runs, and the action inputs, then read
+ * `chartMarkdown` and `summaryRow`. `GitHubIssueContent` composes both into
+ * the issue body, so the table and the chart always use the same runs and the
+ * same outlier rule.
+ *
+ * ```ts
+ * const metrics = new WorkflowMetrics(workflow, runs, input);
+ * metrics.chartMarkdown;
+ * metrics.summaryRow;
+ * ```
+ */
+class WorkflowMetrics {
+    workflow;
+    input;
+    chart;
+    runs;
+    constructor(workflow, runs, input) {
+        this.workflow = workflow;
+        this.input = input;
+        this.chart = new MermaidXYChart(workflow, runs, input);
+        this.runs = runs.filter((run) => !run.isOutlier);
+    }
+    get isEmpty() {
+        return this.runs.length === 0;
+    }
+    get chartMarkdown() {
+        return this.chart.visualize();
+    }
+    get summaryRow() {
+        if (this.isEmpty) {
+            return "";
+        }
+        const durations = this.runs
+            .map((run) => run.duration.milliseconds)
+            .toSorted((a, b) => a - b);
+        const cells = [
+            escapeTableCell(this.workflow.name),
+            String(this.runs.length),
+            this.successRate(),
+            formatDuration(percentile(durations, 50)),
+            formatDuration(percentile(durations, 90)),
+            formatDuration(percentile(durations, 100)),
+            this.trend(),
+        ];
+        return `| ${cells.join(" | ")} |`;
+    }
+    successRate() {
+        if (this.input.status) {
+            return "—";
+        }
+        const successes = this.runs.filter((run) => run.parameters.conclusion === "success").length;
+        return `${Math.round((successes / this.runs.length) * 100)}%`;
+    }
+    trend() {
+        if (this.runs.length < 4) {
+            return "—";
+        }
+        const half = Math.floor(this.runs.length / 2);
+        const sorted = this.runs.toSorted((a, b) => a.date.getTime() - b.date.getTime());
+        const first = average(sorted.slice(0, half).map((run) => run.duration.milliseconds));
+        const second = average(sorted
+            .slice(sorted.length - half)
+            .map((run) => run.duration.milliseconds));
+        if (first === 0) {
+            return "—";
+        }
+        const change = Math.round(((second - first) / first) * 100);
+        return `${change >= 0 ? "+" : ""}${change}%`;
+    }
+}
+const percentile = (sorted, p) => {
+    const index = Math.ceil((p / 100) * sorted.length) - 1;
+    return sorted[Math.max(index, 0)] ?? 0;
+};
+const formatDuration = (milliseconds) => {
+    return new Duration(milliseconds).toHumanReadableFormat();
+};
+const average = (values) => {
+    return values.reduce((a, b) => a + b, 0) / values.length;
+};
+
 ;// CONCATENATED MODULE: ./src/main.ts
 
 
@@ -34015,15 +34145,15 @@ const main = async () => {
     const apiClient = new GitHubAPIClient(input.token);
     const repository = new GitHubRepository(input.owner, input.repo, apiClient);
     const workflows = await repository.getWorkflows(input.only);
-    const charts = await Promise.all(workflows.map(async (w) => {
+    const metrics = await Promise.all(workflows.map(async (w) => {
         const runs = await repository.getWorkflowRuns(w, {
             status: input.status,
             created: input.range,
             excludePullRequests: input.excludePullRequests,
         });
-        return new MermaidXYChart(w, runs, input);
+        return new WorkflowMetrics(w, runs, input);
     }));
-    const issueContent = new GitHubIssueContent(charts, `GitHub Workflow Metrics on ${now.toDateString()}`, [], [input.label]);
+    const issueContent = new GitHubIssueContent(metrics, `GitHub Workflow Metrics on ${now.toDateString()}`, [], [input.label]);
     for (const issue of await repository.getIssues([input.label])) {
         await repository.closeIssue(issue);
     }
