@@ -15,6 +15,7 @@ const main = async () => {
 			const runs = await repository.getWorkflowRuns(w, {
 				status: input.status,
 				created: input.range,
+				excludePullRequests: input.excludePullRequests,
 			});
 			return new MermaidXYChart(w, runs, input);
 		}),

@@ -33799,6 +33799,18 @@ class Input {
         }
         return only.split(/\s*,\s*/);
     }
+    get excludePullRequests() {
+        const s = this.getInputFn("exclude-pull-requests");
+        switch (s) {
+            case "true":
+                return true;
+            case "false":
+            case "":
+                return false;
+            default:
+                throw new Error("exclude-pull-requests must be true or false");
+        }
+    }
     get status() {
         const s = this.getInputFn("status");
         switch (s) {
@@ -33986,6 +33998,7 @@ const main = async () => {
         const runs = await repository.getWorkflowRuns(w, {
             status: input.status,
             created: input.range,
+            excludePullRequests: input.excludePullRequests,
         });
         return new MermaidXYChart(w, runs, input);
     }));
