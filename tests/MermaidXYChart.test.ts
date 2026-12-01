@@ -16,6 +16,8 @@ describe("DateTime", () => {
 			switch (key) {
 				case "status":
 					return "";
+				case "include-queue-time":
+					return "";
 				case "aggregate":
 					return "average";
 				default:
@@ -121,6 +123,8 @@ xychart-beta
 			switch (key) {
 				case "status":
 					return "";
+				case "include-queue-time":
+					return "";
 				case "aggregate":
 					return "median";
 				default:
@@ -194,6 +198,8 @@ xychart-beta
 			switch (key) {
 				case "status":
 					return "success";
+				case "include-queue-time":
+					return "";
 				case "aggregate":
 					return "max";
 				default:
@@ -250,6 +256,8 @@ xychart-beta
 			switch (key) {
 				case "status":
 					return "";
+				case "include-queue-time":
+					return "";
 				case "aggregate":
 					return "average";
 				default:
@@ -260,6 +268,189 @@ xychart-beta
 		const mermaidXYChart = new MermaidXYChart(
 			new GitHubWorkflow(88, "ABC", "abc.yml"),
 			[],
+			input,
+		);
+		expect(mermaidXYChart.visualize()).toEqual("");
+	});
+
+	it("should visualize queue time as a line", () => {
+		vi.spyOn(context, "repo", "get").mockReturnValue({
+			owner: "yykamei",
+			repo: "test-repo",
+		});
+		const getInput = vi.fn((key: string) => {
+			switch (key) {
+				case "status":
+					return "";
+				case "include-queue-time":
+					return "true";
+				case "aggregate":
+					return "average";
+				default:
+					throw new Error("Unsupported key");
+			}
+		});
+		const input = new Input(context, getInput);
+		const mermaidXYChart = new MermaidXYChart(
+			new GitHubWorkflow(88, "ABC", "abc.yml"),
+			[
+				new GitHubWorkflowRun({
+					id: 123,
+					runNumber: 200,
+					name: null,
+					displayTitle: "abc",
+					path: "abc.yml",
+					event: "push",
+					conclusion: "success",
+					workflowId: 88,
+					createdAt: new DateTime("2024-02-19T08:00:00Z"),
+					updatedAt: new DateTime("2024-02-19T08:15:00Z"),
+					runStartedAt: new DateTime("2024-02-19T08:05:00Z"),
+				}),
+				new GitHubWorkflowRun({
+					id: 124,
+					runNumber: 201,
+					name: null,
+					displayTitle: "abc",
+					path: "abc.yml",
+					event: "push",
+					conclusion: "success",
+					workflowId: 88,
+					createdAt: new DateTime("2024-02-19T09:00:00Z"),
+					updatedAt: new DateTime("2024-02-19T09:12:00Z"),
+					runStartedAt: new DateTime("2024-02-19T09:02:00Z"),
+				}),
+			],
+			input,
+		);
+		expect(mermaidXYChart.visualize()).toEqual(`
+\`\`\`mermaid
+---
+config:
+    xyChart:
+        width: 900
+        xAxis:
+            labelPadding: 16
+            labelFontSize: 8
+        yAxis:
+            titlePadding: 16
+---
+xychart-beta
+    title "ABC (abc.yml)"
+    x-axis ["Feb 19"]
+    y-axis "Duration (average in seconds; line: queue wait)" 168 --> 720
+    bar "run" [600]
+    line "queue" [210]
+\`\`\`
+`);
+	});
+
+	it("should omit runs without runStartedAt when queue time is enabled", () => {
+		vi.spyOn(context, "repo", "get").mockReturnValue({
+			owner: "yykamei",
+			repo: "test-repo",
+		});
+		const getInput = vi.fn((key: string) => {
+			switch (key) {
+				case "status":
+					return "";
+				case "include-queue-time":
+					return "true";
+				case "aggregate":
+					return "average";
+				default:
+					throw new Error("Unsupported key");
+			}
+		});
+		const input = new Input(context, getInput);
+		const mermaidXYChart = new MermaidXYChart(
+			new GitHubWorkflow(88, "ABC", "abc.yml"),
+			[
+				new GitHubWorkflowRun({
+					id: 123,
+					runNumber: 200,
+					name: null,
+					displayTitle: "abc",
+					path: "abc.yml",
+					event: "push",
+					conclusion: "success",
+					workflowId: 88,
+					createdAt: new DateTime("2024-02-19T08:00:00Z"),
+					updatedAt: new DateTime("2024-02-19T08:15:00Z"),
+					runStartedAt: new DateTime("2024-02-19T08:05:00Z"),
+				}),
+				new GitHubWorkflowRun({
+					id: 124,
+					runNumber: 201,
+					name: null,
+					displayTitle: "abc",
+					path: "abc.yml",
+					event: "push",
+					conclusion: "success",
+					workflowId: 88,
+					createdAt: new DateTime("2024-02-20T08:00:00Z"),
+					updatedAt: new DateTime("2024-02-20T08:30:00Z"),
+				}),
+			],
+			input,
+		);
+		expect(mermaidXYChart.visualize()).toEqual(`
+\`\`\`mermaid
+---
+config:
+    xyChart:
+        width: 900
+        xAxis:
+            labelPadding: 16
+            labelFontSize: 8
+        yAxis:
+            titlePadding: 16
+---
+xychart-beta
+    title "ABC (abc.yml)"
+    x-axis ["Feb 19"]
+    y-axis "Duration (average in seconds; line: queue wait)" 240 --> 720
+    bar "run" [600]
+    line "queue" [300]
+\`\`\`
+`);
+	});
+
+	it("should omit runs waiting more than 6 hours when queue time is enabled", () => {
+		vi.spyOn(context, "repo", "get").mockReturnValue({
+			owner: "yykamei",
+			repo: "test-repo",
+		});
+		const getInput = vi.fn((key: string) => {
+			switch (key) {
+				case "status":
+					return "";
+				case "include-queue-time":
+					return "true";
+				case "aggregate":
+					return "average";
+				default:
+					throw new Error("Unsupported key");
+			}
+		});
+		const input = new Input(context, getInput);
+		const mermaidXYChart = new MermaidXYChart(
+			new GitHubWorkflow(88, "ABC", "abc.yml"),
+			[
+				new GitHubWorkflowRun({
+					id: 123,
+					runNumber: 200,
+					name: null,
+					displayTitle: "abc",
+					path: "abc.yml",
+					event: "push",
+					conclusion: "success",
+					workflowId: 88,
+					createdAt: new DateTime("2024-02-19T00:00:00Z"),
+					updatedAt: new DateTime("2024-02-19T07:10:00Z"),
+					runStartedAt: new DateTime("2024-02-19T07:00:00Z"),
+				}),
+			],
 			input,
 		);
 		expect(mermaidXYChart.visualize()).toEqual("");

@@ -33511,6 +33511,12 @@ class GitHubWorkflowRun {
     get duration() {
         return this.parameters.updatedAt.minus(this.parameters.runStartedAt || this.parameters.createdAt);
     }
+    get waitingDuration() {
+        if (!this.parameters.runStartedAt) {
+            return null;
+        }
+        return this.parameters.runStartedAt.minus(this.parameters.createdAt);
+    }
     /**
      * Checks if the workflow run is outlier or not.
      * Currently, it marks itself as outlier when duration of the workflow run is more than 6 hours.
@@ -33800,7 +33806,13 @@ class Input {
         return only.split(/\s*,\s*/);
     }
     get excludePullRequests() {
-        const s = this.getInputFn("exclude-pull-requests");
+        return this.getBoolean("exclude-pull-requests");
+    }
+    get includeQueueTime() {
+        return this.getBoolean("include-queue-time");
+    }
+    getBoolean(name) {
+        const s = this.getInputFn(name);
         switch (s) {
             case "true":
                 return true;
@@ -33808,7 +33820,7 @@ class Input {
             case "":
                 return false;
             default:
-                throw new Error("exclude-pull-requests must be true or false");
+                throw new Error(`${name} must be true or false`);
         }
     }
     get status() {
@@ -33880,6 +33892,7 @@ class Input {
 }
 
 ;// CONCATENATED MODULE: ./src/MermaidXYChart.ts
+const MAX_QUEUE_TIME_SECONDS = 60 * 60 * 6;
 class MermaidXYChart {
     workflow;
     runs;
@@ -33890,58 +33903,54 @@ class MermaidXYChart {
         this.input = input;
     }
     visualize() {
-        const map = this.runs.reduce((m, r) => {
-            if (r.isOutlier) {
-                return m;
+        const includeQueueTime = this.input.includeQueueTime;
+        const samples = new Map();
+        for (const run of this.runs) {
+            if (run.isOutlier) {
+                continue;
             }
-            const date = r.date.toLocaleDateString("en-CA", {
+            const waiting = run.waitingDuration;
+            if (includeQueueTime &&
+                (!waiting || waiting.toSeconds() > MAX_QUEUE_TIME_SECONDS)) {
+                continue;
+            }
+            const date = run.date.toLocaleDateString("en-CA", {
                 month: "short",
                 day: "numeric",
             });
-            const d = m.get(date);
-            if (d) {
-                d.push(r.duration.toSeconds());
+            const sample = samples.get(date) ?? { durations: [], waiting: [] };
+            sample.durations.push(run.duration.toSeconds());
+            if (waiting) {
+                sample.waiting.push(waiting.toSeconds());
             }
-            else {
-                m.set(date, [r.duration.toSeconds()]);
-            }
-            return m;
-        }, new Map());
-        if (map.size === 0) {
+            samples.set(date, sample);
+        }
+        if (samples.size === 0) {
             return "";
         }
-        const aggregates = new Map();
-        for (const [date, seconds] of map.entries()) {
-            switch (this.input.aggregate) {
-                case "average": {
-                    aggregates.set(date, getAverage(seconds));
-                    break;
-                }
-                case "median": {
-                    aggregates.set(date, getMedian(seconds));
-                    break;
-                }
-                case "min": {
-                    aggregates.set(date, getMin(seconds));
-                    break;
-                }
-                case "max": {
-                    aggregates.set(date, getMax(seconds));
-                    break;
-                }
+        const xAxis = [];
+        const durations = [];
+        const waiting = [];
+        for (const [date, sample] of samples) {
+            xAxis.unshift(`"${date}"`);
+            durations.unshift(aggregate(this.input.aggregate, sample.durations));
+            if (includeQueueTime) {
+                waiting.unshift(aggregate(this.input.aggregate, sample.waiting));
             }
         }
-        const xAxis = [];
-        const seconds = [];
-        for (const [date, value] of aggregates.entries()) {
-            xAxis.unshift(`"${date}"`);
-            seconds.unshift(value);
-        }
         const status = this.input.status ? ` for status=${this.input.status}` : "";
+        const yAxisTitle = includeQueueTime
+            ? `Duration (${this.input.aggregate} in seconds; line: queue wait)`
+            : `Duration (${this.input.aggregate} in seconds)`;
         // NOTE: When drawing the chart, if the minimum and maximum values of the y-axis are the same as the actual minimum and maximum values,
         //       the transition of the chart tends to be extreme. To avoid this, allow margins for the minimum and maximum values on the y-axis
-        const yAxisMin = Math.floor(Math.min(...seconds) * 0.8);
-        const yAxisMax = Math.floor(Math.max(...seconds) * 1.2);
+        const values = includeQueueTime ? [...durations, ...waiting] : durations;
+        const yAxisMin = Math.floor(Math.min(...values) * 0.8);
+        const yAxisMax = Math.floor(Math.max(...values) * 1.2);
+        const plot = includeQueueTime
+            ? `    bar "run" [${durations.join(",")}]
+    line "queue" [${waiting.join(",")}]`
+            : `    bar [${durations.join(",")}]`;
         return `
 \`\`\`mermaid
 ---
@@ -33957,8 +33966,8 @@ config:
 xychart-beta
     title "${escapeMermaidTitle(this.workflow.name)} (${escapeMermaidTitle(this.workflow.path)}${status})"
     x-axis [${xAxis.join(",")}]
-    y-axis "Duration (${this.input.aggregate} in seconds)" ${yAxisMin} --> ${yAxisMax}
-    bar [${seconds.join(",")}]
+    y-axis "${yAxisTitle}" ${yAxisMin} --> ${yAxisMax}
+${plot}
 \`\`\`
 `;
     }
@@ -33968,6 +33977,18 @@ const escapeMermaidTitle = (value) => {
         .replace(/\\/g, "\\\\")
         .replace(/"/g, '\\"')
         .replace(/[\r\n]+/g, " ");
+};
+const aggregate = (method, seconds) => {
+    switch (method) {
+        case "average":
+            return getAverage(seconds);
+        case "median":
+            return getMedian(seconds);
+        case "min":
+            return getMin(seconds);
+        case "max":
+            return getMax(seconds);
+    }
 };
 const getAverage = (seconds) => {
     const sum = seconds.reduce((a, b) => a + b, 0);

@@ -17,6 +17,8 @@ describe("GitHubIssueContent", () => {
 			switch (key) {
 				case "status":
 					return "";
+				case "include-queue-time":
+					return "";
 				case "aggregate":
 					return "min";
 				default:

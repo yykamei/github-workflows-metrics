@@ -60,6 +60,7 @@ jobs:
 | only                  | Only the specified workflows will be measured. This is supposed to be comma-separated list       | false    | ""                       |
 | status                | Only the workflows with the specified status will be measured.                                   | false    | ""                       |
 | exclude-pull-requests | Exclude workflow runs triggered by pull requests from the metrics                                | false    | false                    |
+| include-queue-time    | Show the time spent waiting for a runner as a line over the duration bars                        | false    | false                    |
 | label                 | The label for GitHub issues that the GitHub Action creates                                       | false    | github-workflows-metrics |
 | token                 | The GitHub token used to create an authenticated client                                          | false    | ${{ github.token }}      |
 
@@ -72,6 +73,10 @@ However, [Get workflow run usage](https://docs.github.com/en/rest/actions/workfl
 Consequently, using [Get workflow run usage](https://docs.github.com/en/rest/actions/workflow-runs?apiVersion=2022-11-28#get-workflow-run-usage) would quickly reach GitHub's rate limit.
 Therefore, GitHub Workflows Metrics relies on `run_started_at` and `updated_at`
 for calculating duration to avoid this limitation.
+
+When `include-queue-time` is enabled, the time between `created_at` and `run_started_at` is drawn as a
+line over the duration bars. Runs without `run_started_at` and runs that waited more than 6 hours are
+excluded from the chart so that a single long wait does not flatten the bars.
 
 ## Contributing
 

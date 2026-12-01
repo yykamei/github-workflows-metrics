@@ -35,7 +35,15 @@ export class Input {
 	}
 
 	get excludePullRequests(): boolean {
-		const s = this.getInputFn("exclude-pull-requests");
+		return this.getBoolean("exclude-pull-requests");
+	}
+
+	get includeQueueTime(): boolean {
+		return this.getBoolean("include-queue-time");
+	}
+
+	private getBoolean(name: string): boolean {
+		const s = this.getInputFn(name);
 		switch (s) {
 			case "true":
 				return true;
@@ -43,7 +51,7 @@ export class Input {
 			case "":
 				return false;
 			default:
-				throw new Error("exclude-pull-requests must be true or false");
+				throw new Error(`${name} must be true or false`);
 		}
 	}
 
