@@ -4,6 +4,7 @@ import type { WorkflowStatus } from "./APIClient";
 
 export type RangeString = "7days" | "14days" | "30days";
 export type AggregateString = "average" | "median" | "min" | "max";
+export type ModeString = "create" | "update";
 
 export class Input {
 	constructor(
@@ -23,7 +24,27 @@ export class Input {
 	}
 
 	get label(): string {
-		return this.getInputFn("label");
+		const label = this.getInputFn("label").trim();
+		if (label.length === 0) {
+			throw new Error("label must not be empty");
+		}
+		return label;
+	}
+
+	get issueAuthor(): string | null {
+		const author = this.getInputFn("issue-author").trim();
+		return author.length > 0 ? author : null;
+	}
+
+	get mode(): ModeString {
+		const s = this.getInputFn("mode");
+		switch (s) {
+			case "create":
+			case "update":
+				return s;
+			default:
+				throw new Error("mode must be one of create or update");
+		}
 	}
 
 	get only(): string[] | null {

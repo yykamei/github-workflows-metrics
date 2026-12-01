@@ -62,6 +62,8 @@ jobs:
 | exclude-pull-requests | Exclude workflow runs triggered by pull requests from the metrics                                | false    | false                    |
 | include-queue-time    | Show the time spent waiting for a runner as a line over the duration bars                        | false    | false                    |
 | label                 | The label for GitHub issues that the GitHub Action creates                                       | false    | github-workflows-metrics |
+| issue-author          | The login that authors the issue. Leave empty to accept only bot accounts                        | false    | ""                       |
+| mode                  | Determines how the issue is managed. This can be: create, update                                 | false    | create                   |
 | token                 | The GitHub token used to create an authenticated client                                          | false    | ${{ github.token }}      |
 
 ## Summary table
@@ -70,6 +72,19 @@ The issue also shows a table with one row per measured workflow: the number of r
 the 50th, 90th, and maximum duration, and how the average duration in the second half of the period
 compares with the first half. Runs longer than 6 hours are excluded from both the table and the charts,
 and the success rate is not shown when `status` is specified.
+
+## Issue management
+
+Every issue created by this action ends with an invisible
+`<!-- managed-by: github-workflows-metrics -->` marker. The action only updates or closes issues that carry
+the marker, have the configured label, and are authored by a bot account, so issues you create with the
+same label are left alone. When you pass a personal access token as `token`, set `issue-author` to the
+token's login so the action can recognize its own issue; the author is then that user instead of a bot.
+Issues created by earlier versions have no marker and stay open until you close them.
+
+By default, the action creates a new issue and then closes the previous one. With `mode: update`, it
+keeps a single issue whose title has no date and rewrites its title and body on every run; earlier
+versions of the body remain in the issue's edit history.
 
 ## Caveat
 

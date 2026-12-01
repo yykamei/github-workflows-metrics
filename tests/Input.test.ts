@@ -161,6 +161,72 @@ describe("Input", () => {
 		).toThrowError("include-queue-time must be true or false");
 	});
 
+	it("should parse mode", () => {
+		vi.spyOn(context, "repo", "get").mockReturnValue({
+			owner: "yykamei",
+			repo: "test-repo",
+		});
+		expect(
+			new Input(
+				context,
+				vi.fn(() => "create"),
+			).mode,
+		).toBe("create");
+		expect(
+			new Input(
+				context,
+				vi.fn(() => "update"),
+			).mode,
+		).toBe("update");
+	});
+
+	it("should throw an error with the unsupported mode", () => {
+		vi.spyOn(context, "repo", "get").mockReturnValue({
+			owner: "yykamei",
+			repo: "test-repo",
+		});
+		expect(
+			() =>
+				new Input(
+					context,
+					vi.fn(() => "upsert"),
+				).mode,
+		).toThrowError("mode must be one of create or update");
+	});
+
+	it("should throw an error with an empty label", () => {
+		vi.spyOn(context, "repo", "get").mockReturnValue({
+			owner: "yykamei",
+			repo: "test-repo",
+		});
+		expect(
+			() =>
+				new Input(
+					context,
+					vi.fn(() => "  "),
+				).label,
+		).toThrowError("label must not be empty");
+	});
+
+	it("should return issue-author", () => {
+		vi.spyOn(context, "repo", "get").mockReturnValue({
+			owner: "yykamei",
+			repo: "test-repo",
+		});
+		expect(
+			new Input(
+				context,
+				vi.fn(() => "yykamei"),
+			).issueAuthor,
+		).toEqual("yykamei");
+		expect(
+			new Input(
+				context,
+				vi.fn(() => ""),
+			).issueAuthor,
+		).toBeNull();
+	});
+
 	it("should throw an error with the unsupported range", () => {
 		vi.spyOn(context, "repo", "get").mockReturnValue({
 			owner: "yykamei",
