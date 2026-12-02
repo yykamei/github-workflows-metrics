@@ -1,6 +1,7 @@
 import type { GitHubWorkflow } from "./GitHubWorkflow";
 import type { GitHubWorkflowRun } from "./GitHubWorkflowRun";
 import type { AggregateString, Input } from "./Input";
+import { escapeMermaidTitle } from "./MarkdownEscaping";
 
 const MAX_QUEUE_TIME_SECONDS = 60 * 60 * 6;
 
@@ -88,13 +89,6 @@ ${plot}
 `;
 	}
 }
-
-const escapeMermaidTitle = (value: string): string => {
-	return value
-		.replace(/\\/g, "\\\\")
-		.replace(/"/g, '\\"')
-		.replace(/[\r\n]+/g, " ");
-};
 
 const aggregate = (method: AggregateString, seconds: number[]): number => {
 	switch (method) {

@@ -5,7 +5,7 @@ import { GitHubIssueContent } from "../src/GitHubIssueContent";
 import { GitHubWorkflow } from "../src/GitHubWorkflow";
 import { GitHubWorkflowRun } from "../src/GitHubWorkflowRun";
 import { Input } from "../src/Input";
-import { MermaidXYChart } from "../src/MermaidXYChart";
+import { WorkflowMetrics } from "../src/WorkflowMetrics";
 
 describe("GitHubIssueContent", () => {
 	it("should initialize", () => {
@@ -27,7 +27,7 @@ describe("GitHubIssueContent", () => {
 		});
 		const input = new Input(context, getInput);
 
-		const mermaidXYChart1 = new MermaidXYChart(
+		const metrics1 = new WorkflowMetrics(
 			new GitHubWorkflow(88, "ABC", "abc.yml"),
 			[
 				new GitHubWorkflowRun({
@@ -46,7 +46,7 @@ describe("GitHubIssueContent", () => {
 			],
 			input,
 		);
-		const mermaidXYChart2 = new MermaidXYChart(
+		const metrics2 = new WorkflowMetrics(
 			new GitHubWorkflow(88, "XYZ", "xyz.yml"),
 			[
 				new GitHubWorkflowRun({
@@ -65,12 +65,15 @@ describe("GitHubIssueContent", () => {
 			],
 			input,
 		);
-		const content = new GitHubIssueContent(
-			[mermaidXYChart1, mermaidXYChart2],
-			"test issue!",
-		);
+		const content = new GitHubIssueContent([metrics1, metrics2], "test issue!");
 		expect(content.title).toEqual("test issue!");
-		expect(content.body).toEqual(`
+		expect(
+			content.body,
+		).toEqual(`| Workflow | Runs | Success | p50 | p90 | Max | Trend (first → second half) |
+| --- | --- | --- | --- | --- | --- | --- |
+| ABC | 1 | 100% | 4s | 4s | 4s | — |
+| XYZ | 1 | 100% | 2s | 2s | 2s | — |
+
 \`\`\`mermaid
 ---
 config:
