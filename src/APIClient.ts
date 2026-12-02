@@ -60,4 +60,10 @@ export interface APIClient {
 		repo: string,
 		issue: GitHubIssue,
 	): Promise<GitHubIssue>;
+	updateIssue(
+		owner: string,
+		repo: string,
+		issue: GitHubIssue,
+		issueContent: GitHubIssueContent,
+	): Promise<GitHubIssue>;
 }

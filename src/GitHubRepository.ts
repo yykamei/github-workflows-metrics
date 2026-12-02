@@ -57,4 +57,16 @@ export class GitHubRepository {
 	async closeIssue(issue: GitHubIssue): Promise<GitHubIssue> {
 		return this.apiClient.closeIssue(this.owner, this.repo, issue);
 	}
+
+	async updateIssue(
+		issue: GitHubIssue,
+		issueContent: GitHubIssueContent,
+	): Promise<GitHubIssue> {
+		return this.apiClient.updateIssue(
+			this.owner,
+			this.repo,
+			issue,
+			issueContent,
+		);
+	}
 }

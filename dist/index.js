@@ -29313,7 +29313,7 @@ module.exports = {
 __nccwpck_require__.a(module, async (__webpack_handle_async_dependencies__, __webpack_async_result__) => { try {
 __nccwpck_require__.r(__webpack_exports__);
 /* harmony import */ var _actions_core__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(6257);
-/* harmony import */ var _main__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(7005);
+/* harmony import */ var _main__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(9892);
 
 
 try {
@@ -29329,7 +29329,7 @@ __webpack_async_result__();
 
 /***/ }),
 
-/***/ 7005:
+/***/ 9892:
 /***/ ((__unused_webpack_module, __webpack_exports__, __nccwpck_require__) => {
 
 "use strict";
@@ -33482,11 +33482,57 @@ class DateTime {
     }
 }
 
+;// CONCATENATED MODULE: ./src/IssueMarker.ts
+/**
+ * Marker appended to every generated issue and matched when the action looks
+ * for the issue to update or close.
+ *
+ * The marker alone is not proof of ownership because its text is public, so
+ * `GitHubIssue.isManagedBy` also checks who authored the issue. Matching the
+ * body instead of a stored issue number keeps the check stateless, and the
+ * author check keeps working with GitHub App installation tokens, which cannot
+ * query `GET /user`.
+ *
+ * ```ts
+ * const body = `${report}\n\n${MANAGED_MARKER}`;
+ * isManagedIssueBody(body); // true
+ * ```
+ */
+const MANAGED_MARKER = "<!-- managed-by: github-workflows-metrics -->";
+const isManagedIssueBody = (body) => {
+    return body.trimEnd().endsWith(MANAGED_MARKER);
+};
+
 ;// CONCATENATED MODULE: ./src/GitHubIssue.ts
+
+/**
+ * An issue returned by the GitHub REST API.
+ *
+ * `isManagedBy` tells whether this action owns the issue: the body must end
+ * with the managed marker, and the author must be a bot unless an explicit
+ * login is given for tokens that author issues as a user.
+ *
+ * ```ts
+ * const issue = new GitHubIssue(parameters);
+ * if (issue.isManagedBy(null)) {
+ *   await repository.closeIssue(issue);
+ * }
+ * ```
+ */
 class GitHubIssue {
     parameters;
     constructor(parameters) {
         this.parameters = parameters;
+    }
+    isManagedBy(expectedAuthor) {
+        if (!isManagedIssueBody(this.parameters.body)) {
+            return false;
+        }
+        if (expectedAuthor) {
+            return ((this.parameters.author ?? "").toLowerCase() ===
+                expectedAuthor.toLowerCase());
+        }
+        return this.parameters.authorType === "Bot";
     }
 }
 
@@ -33551,6 +33597,7 @@ class Usage {
 
 
 const GITHUB_LINK_REL_REXT = 'rel="next"';
+const MAX_ISSUE_PAGES = 10;
 class GitHubAPIClient {
     client;
     constructor(token) {
@@ -33650,17 +33697,41 @@ class GitHubAPIClient {
         return new Usage(runId, durationMs ? new Duration(durationMs) : null);
     }
     async getIssues(owner, repo, labels) {
-        const response = await this.client.request("GET /repos/{owner}/{repo}/issues", {
-            owner,
-            repo,
-            labels: labels.join(","),
-            headers: {
-                "X-GitHub-Api-Version": "2022-11-28",
-            },
-        });
-        return response.data.map((d) => {
-            return new GitHubIssue({ ...d, body: d.body ?? "" });
-        });
+        let page = 1;
+        let link = "";
+        let issues = [];
+        while (page === 1 ||
+            (page <= MAX_ISSUE_PAGES && link.includes(GITHUB_LINK_REL_REXT))) {
+            const response = await this.client.request("GET /repos/{owner}/{repo}/issues", {
+                owner,
+                repo,
+                labels: labels.join(","),
+                state: "open",
+                sort: "created",
+                direction: "desc",
+                headers: {
+                    "X-GitHub-Api-Version": "2022-11-28",
+                },
+                per_page: 100,
+                page,
+            });
+            link = response.headers.link || "";
+            page += 1;
+            issues = [
+                ...issues,
+                ...response.data
+                    .filter((d) => d.pull_request === undefined)
+                    .map((d) => {
+                    return new GitHubIssue({
+                        ...d,
+                        body: d.body ?? "",
+                        author: d.user?.login ?? "",
+                        authorType: d.user?.type ?? "",
+                    });
+                }),
+            ];
+        }
+        return issues;
     }
     async createIssue(owner, repo, issueContent) {
         const { title, body, assignees, labels } = issueContent;
@@ -33686,6 +33757,23 @@ class GitHubAPIClient {
             repo,
             issue_number: issue.parameters.number,
             state: "closed",
+            headers: {
+                "X-GitHub-Api-Version": "2022-11-28",
+            },
+        });
+        return new GitHubIssue({
+            ...response.data,
+            body: response.data.body ?? "",
+        });
+    }
+    async updateIssue(owner, repo, issue, issueContent) {
+        const { title, body } = issueContent;
+        const response = await this.client.request("PATCH /repos/{owner}/{repo}/issues/{issue_number}", {
+            owner,
+            repo,
+            issue_number: issue.parameters.number,
+            title,
+            body,
             headers: {
                 "X-GitHub-Api-Version": "2022-11-28",
             },
@@ -33721,34 +33809,53 @@ const rangeToCreated = (range) => {
 };
 
 ;// CONCATENATED MODULE: ./src/GitHubIssueContent.ts
+
 const SUMMARY_HEADER = `| Workflow | Runs | Success | p50 | p90 | Max | Trend (first → second half) |
 | --- | --- | --- | --- | --- | --- | --- |`;
+/**
+ * The body of the issue that reports workflow metrics.
+ *
+ * `body` renders the summary table, one chart per workflow, and the marker that
+ * identifies the issue as managed by this action. Pass `updatedAt` when the
+ * issue is rewritten in place so readers can see when the report was refreshed.
+ *
+ * ```ts
+ * const content = new GitHubIssueContent(metrics, "GitHub Workflow Metrics");
+ * await repository.createIssue(content);
+ * ```
+ */
 class GitHubIssueContent {
     metrics;
     title;
     assignees;
     labels;
-    constructor(metrics, title, assignees, labels) {
+    updatedAt;
+    constructor(metrics, title, assignees, labels, updatedAt) {
         this.metrics = metrics;
         this.title = title;
         this.assignees = assignees;
         this.labels = labels;
+        this.updatedAt = updatedAt;
     }
     get body() {
-        const chunks = [];
+        const sections = [];
+        if (this.updatedAt) {
+            sections.push(`Updated on ${this.updatedAt.toDateString()}`);
+        }
         const rows = this.metrics
             .filter((metric) => !metric.isEmpty)
             .map((metric) => metric.summaryRow);
         if (rows.length > 0) {
-            chunks.push([SUMMARY_HEADER, ...rows].join("\n"));
+            sections.push([SUMMARY_HEADER, ...rows].join("\n"));
         }
         for (const metric of this.metrics) {
-            const chart = metric.chartMarkdown;
+            const chart = metric.chartMarkdown.trim();
             if (chart) {
-                chunks.push(chart);
+                sections.push(chart);
             }
         }
-        return chunks.join("\n");
+        sections.push(MANAGED_MARKER);
+        return sections.join("\n\n");
     }
 }
 
@@ -33789,6 +33896,9 @@ class GitHubRepository {
     async closeIssue(issue) {
         return this.apiClient.closeIssue(this.owner, this.repo, issue);
     }
+    async updateIssue(issue, issueContent) {
+        return this.apiClient.updateIssue(this.owner, this.repo, issue, issueContent);
+    }
 }
 
 ;// CONCATENATED MODULE: ./src/Input.ts
@@ -33808,7 +33918,25 @@ class Input {
         return this.ctx.repo.repo;
     }
     get label() {
-        return this.getInputFn("label");
+        const label = this.getInputFn("label").trim();
+        if (label.length === 0) {
+            throw new Error("label must not be empty");
+        }
+        return label;
+    }
+    get issueAuthor() {
+        const author = this.getInputFn("issue-author").trim();
+        return author.length > 0 ? author : null;
+    }
+    get mode() {
+        const s = this.getInputFn("mode");
+        switch (s) {
+            case "create":
+            case "update":
+                return s;
+            default:
+                throw new Error("mode must be one of create or update");
+        }
     }
     get only() {
         const only = this.getInputFn("only");
@@ -34139,9 +34267,11 @@ const average = (values) => {
 
 
 
+
 const main = async () => {
     const now = new Date();
     const input = new Input();
+    const mode = input.mode;
     const apiClient = new GitHubAPIClient(input.token);
     const repository = new GitHubRepository(input.owner, input.repo, apiClient);
     const workflows = await repository.getWorkflows(input.only);
@@ -34153,11 +34283,27 @@ const main = async () => {
         });
         return new WorkflowMetrics(w, runs, input);
     }));
-    const issueContent = new GitHubIssueContent(metrics, `GitHub Workflow Metrics on ${now.toDateString()}`, [], [input.label]);
-    for (const issue of await repository.getIssues([input.label])) {
-        await repository.closeIssue(issue);
+    const issueContent = new GitHubIssueContent(metrics, mode === "update"
+        ? "GitHub Workflow Metrics"
+        : `GitHub Workflow Metrics on ${now.toDateString()}`, [], [input.label], mode === "update" ? now : undefined);
+    const managedIssues = (await repository.getIssues([input.label])).filter((issue) => issue.isManagedBy(input.issueAuthor));
+    const closeIssues = async (issues) => {
+        for (const issue of issues) {
+            await repository.closeIssue(issue);
+        }
+    };
+    const target = managedIssues[0];
+    if (mode === "update" && target) {
+        await repository.updateIssue(target, issueContent);
+        await closeIssues(managedIssues.slice(1));
     }
-    await repository.createIssue(issueContent);
+    else {
+        if (mode === "update") {
+            (0,core/* warning */.$e)("No managed issue found; creating a new one. Check label and issue-author.");
+        }
+        await repository.createIssue(issueContent);
+        await closeIssues(managedIssues);
+    }
 };
 /* harmony default export */ const src_main = (main);
 
@@ -34591,10 +34737,11 @@ __webpack_unused_export__ = defaultContentType
 __nccwpck_require__.d(__webpack_exports__, {
   Yz: () => (/* binding */ core_debug),
   V4: () => (/* binding */ getInput),
-  C1: () => (/* binding */ setFailed)
+  C1: () => (/* binding */ setFailed),
+  $e: () => (/* binding */ warning)
 });
 
-// UNUSED EXPORTS: ExitCode, addPath, endGroup, error, exportVariable, getBooleanInput, getIDToken, getMultilineInput, getState, group, info, isDebug, markdownSummary, notice, platform, saveState, setCommandEcho, setOutput, setSecret, startGroup, summary, toPlatformPath, toPosixPath, toWin32Path, warning
+// UNUSED EXPORTS: ExitCode, addPath, endGroup, error, exportVariable, getBooleanInput, getIDToken, getMultilineInput, getState, group, info, isDebug, markdownSummary, notice, platform, saveState, setCommandEcho, setOutput, setSecret, startGroup, summary, toPlatformPath, toPosixPath, toWin32Path
 
 // EXTERNAL MODULE: external "os"
 var external_os_ = __nccwpck_require__(857);
@@ -37439,7 +37586,7 @@ function error(message, properties = {}) {
  * @param properties optional properties to add to the annotation.
  */
 function warning(message, properties = {}) {
-    issueCommand('warning', toCommandProperties(properties), message instanceof Error ? message.toString() : message);
+    command_issueCommand('warning', utils_toCommandProperties(properties), message instanceof Error ? message.toString() : message);
 }
 /**
  * Adds a notice issue

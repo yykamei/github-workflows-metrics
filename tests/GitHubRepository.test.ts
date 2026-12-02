@@ -43,6 +43,17 @@ describe("GitHubRepository", () => {
 				state: "open",
 			}),
 		);
+		await repository.updateIssue(
+			new GitHubIssue({
+				id: 1,
+				number: 1,
+				body: "b",
+				url: "url",
+				title: "t",
+				state: "open",
+			}),
+			new GitHubIssueContent([], "title"),
+		);
 	});
 
 	it("should filter workflows with only", async () => {

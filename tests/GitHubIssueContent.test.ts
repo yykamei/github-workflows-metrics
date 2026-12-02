@@ -92,7 +92,6 @@ xychart-beta
     bar [4]
 \`\`\`
 
-
 \`\`\`mermaid
 ---
 config:
@@ -110,6 +109,15 @@ xychart-beta
     y-axis "Duration (min in seconds)" 1 --> 2
     bar [2]
 \`\`\`
-`);
+
+<!-- managed-by: github-workflows-metrics -->`);
+	});
+
+	it("should show the update time", () => {
+		const updatedAt = new Date(2026, 11, 1);
+		const content = new GitHubIssueContent([], "title", [], [], updatedAt);
+		expect(content.body).toEqual(
+			`Updated on ${updatedAt.toDateString()}\n\n<!-- managed-by: github-workflows-metrics -->`,
+		);
 	});
 });

@@ -193,6 +193,7 @@ describe("GitHubAPIClient.getIssues()", () => {
 					state: "open",
 					title: "test",
 					body: "body",
+					user: { login: "github-actions[bot]", type: "Bot" },
 				},
 			],
 			headers: {},
@@ -203,6 +204,84 @@ describe("GitHubAPIClient.getIssues()", () => {
 		const issues = await client.getIssues("yykamei", "test-repo", ["label"]);
 		expect(spy).toHaveBeenCalledTimes(1);
 		expect(issues).toHaveProperty([0, "parameters"]);
+		expect(issues).toHaveProperty(
+			[0, "parameters", "author"],
+			"github-actions[bot]",
+		);
+		expect(issues).toHaveProperty([0, "parameters", "authorType"], "Bot");
+	});
+
+	it("should exclude pull requests", async () => {
+		const client = new GitHubAPIClient("token");
+		const spy = vi.spyOn(client.client, "request");
+		spy.mockResolvedValueOnce({
+			data: [
+				{
+					id: 234,
+					url: "https://github.com/yykamei/test-repo/issue/234",
+					number: 2340,
+					state: "open",
+					title: "issue",
+					body: "body",
+					user: { login: "github-actions[bot]", type: "Bot" },
+				},
+				{
+					id: 235,
+					url: "https://github.com/yykamei/test-repo/pull/235",
+					number: 2350,
+					state: "open",
+					title: "pull request",
+					body: "body",
+					user: { login: "yykamei", type: "User" },
+					pull_request: { url: "https://example.com" },
+				},
+			],
+			headers: {},
+			url: "https://example.com",
+			status: 200,
+		});
+
+		const issues = await client.getIssues("yykamei", "test-repo", ["label"]);
+		expect(issues.map((i) => i.parameters.id)).toEqual([234]);
+	});
+
+	it("should call GitHub API twice", async () => {
+		const client = new GitHubAPIClient("token");
+		const spy = vi.spyOn(client.client, "request");
+		spy.mockResolvedValueOnce({
+			data: [
+				{
+					id: 234,
+					url: "https://github.com/yykamei/test-repo/issue/234",
+					number: 2340,
+					state: "open",
+					title: "test",
+					body: "body",
+				},
+			],
+			headers: { link: 'https://example.com/; rel="next"' },
+			url: "https://example.com",
+			status: 200,
+		});
+		spy.mockResolvedValueOnce({
+			data: [
+				{
+					id: 235,
+					url: "https://github.com/yykamei/test-repo/issue/235",
+					number: 2350,
+					state: "open",
+					title: "test",
+					body: "body",
+				},
+			],
+			headers: {},
+			url: "https://example.com",
+			status: 200,
+		});
+
+		const issues = await client.getIssues("yykamei", "test-repo", ["label"]);
+		expect(spy).toHaveBeenCalledTimes(2);
+		expect(issues.map((i) => i.parameters.id)).toEqual([234, 235]);
 	});
 });
 
@@ -273,5 +352,53 @@ describe("GitHubAPIClient.closeIssue()", () => {
 		);
 		expect(spy).toHaveBeenCalledTimes(1);
 		expect(issue).toHaveProperty("parameters");
+	});
+});
+
+describe("GitHubAPIClient.updateIssue()", () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it("should update an issue on GitHub", async () => {
+		const client = new GitHubAPIClient("token");
+		const spy = vi.spyOn(client.client, "request");
+		spy.mockResolvedValueOnce({
+			data: {
+				id: 234,
+				url: "https://github.com/yykamei/test-repo/issue/234",
+				number: 2340,
+				state: "open",
+				title: "title",
+				body: "body",
+			},
+			headers: {},
+			url: "https://example.com",
+			status: 200,
+		});
+
+		const issue = await client.updateIssue(
+			"yykamei",
+			"test-repo",
+			new GitHubIssue({
+				id: 234,
+				url: "https://github.com/yykamei/test-repo/issue/234",
+				number: 2340,
+				state: "open",
+				title: "old",
+				body: "old",
+			}),
+			new GitHubIssueContent([], "title"),
+		);
+		expect(spy).toHaveBeenCalledWith(
+			"PATCH /repos/{owner}/{repo}/issues/{issue_number}",
+			expect.objectContaining({
+				owner: "yykamei",
+				repo: "test-repo",
+				issue_number: 2340,
+				title: "title",
+			}),
+		);
+		expect(issue).toBeInstanceOf(GitHubIssue);
 	});
 });

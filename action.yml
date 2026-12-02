@@ -40,6 +40,20 @@ inputs:
     description: The label for GitHub issues that the GitHub Action creates
     required: false
     default: github-workflows-metrics
+  issue-author:
+    description: |
+      The login that authors the issue. Leave empty to accept only bot accounts,
+      which covers GITHUB_TOKEN and GitHub App installation tokens. Set this to
+      the token's login when token is a personal access token.
+    required: false
+    default: ""
+  mode:
+    description: |
+      Determines how the issue is managed.
+      This can be:
+      create, update
+    required: false
+    default: create
   token:
     description: The GitHub token used to create an authenticated client
     required: false

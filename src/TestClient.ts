@@ -98,4 +98,20 @@ export class TestClient implements APIClient {
 			body: "body",
 		});
 	}
+
+	async updateIssue(
+		_owner: string,
+		_repo: string,
+		_issue: GitHubIssue,
+		_issueContent: GitHubIssueContent,
+	): Promise<GitHubIssue> {
+		return new GitHubIssue({
+			id: 234,
+			url: "https://github.com/yykamei/test-repo/issue/234",
+			number: 2340,
+			state: "open",
+			title: "test",
+			body: "body",
+		});
+	}
 }

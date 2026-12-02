@@ -12,6 +12,7 @@ import type { RangeString } from "./Input";
 import { Usage } from "./Usage";
 
 const GITHUB_LINK_REL_REXT = 'rel="next"';
+const MAX_ISSUE_PAGES = 10;
 
 export class GitHubAPIClient implements APIClient {
 	public readonly client: Octokit;
@@ -155,20 +156,46 @@ export class GitHubAPIClient implements APIClient {
 		repo: string,
 		labels: string[],
 	): Promise<GitHubIssue[]> {
-		const response = await this.client.request(
-			"GET /repos/{owner}/{repo}/issues",
-			{
-				owner,
-				repo,
-				labels: labels.join(","),
-				headers: {
-					"X-GitHub-Api-Version": "2022-11-28",
+		let page = 1;
+		let link = "";
+		let issues: GitHubIssue[] = [];
+		while (
+			page === 1 ||
+			(page <= MAX_ISSUE_PAGES && link.includes(GITHUB_LINK_REL_REXT))
+		) {
+			const response = await this.client.request(
+				"GET /repos/{owner}/{repo}/issues",
+				{
+					owner,
+					repo,
+					labels: labels.join(","),
+					state: "open",
+					sort: "created",
+					direction: "desc",
+					headers: {
+						"X-GitHub-Api-Version": "2022-11-28",
+					},
+					per_page: 100,
+					page,
 				},
-			},
-		);
-		return response.data.map((d) => {
-			return new GitHubIssue({ ...d, body: d.body ?? "" });
-		});
+			);
+			link = response.headers.link || "";
+			page += 1;
+			issues = [
+				...issues,
+				...response.data
+					.filter((d) => d.pull_request === undefined)
+					.map((d) => {
+						return new GitHubIssue({
+							...d,
+							body: d.body ?? "",
+							author: d.user?.login ?? "",
+							authorType: d.user?.type ?? "",
+						});
+					}),
+			];
+		}
+		return issues;
 	}
 
 	async createIssue(
@@ -208,6 +235,32 @@ export class GitHubAPIClient implements APIClient {
 				repo,
 				issue_number: issue.parameters.number,
 				state: "closed",
+				headers: {
+					"X-GitHub-Api-Version": "2022-11-28",
+				},
+			},
+		);
+		return new GitHubIssue({
+			...response.data,
+			body: response.data.body ?? "",
+		});
+	}
+
+	async updateIssue(
+		owner: string,
+		repo: string,
+		issue: GitHubIssue,
+		issueContent: GitHubIssueContent,
+	): Promise<GitHubIssue> {
+		const { title, body } = issueContent;
+		const response = await this.client.request(
+			"PATCH /repos/{owner}/{repo}/issues/{issue_number}",
+			{
+				owner,
+				repo,
+				issue_number: issue.parameters.number,
+				title,
+				body,
 				headers: {
 					"X-GitHub-Api-Version": "2022-11-28",
 				},
