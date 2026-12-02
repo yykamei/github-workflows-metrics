@@ -53,6 +53,39 @@ describe("GitHubWorkflowRun", () => {
 		expect(run.duration.toHumanReadableFormat()).toEqual("5m 1s");
 	});
 
+	it("should return waiting duration", () => {
+		const run = new GitHubWorkflowRun({
+			id: 123,
+			runNumber: 3,
+			name: null,
+			displayTitle: "abc",
+			path: "abc.yml",
+			event: "push",
+			conclusion: "failure",
+			workflowId: 88,
+			createdAt: new DateTime("2024-03-23T10:58:30Z"),
+			updatedAt: new DateTime("2024-03-23T11:07:49Z"),
+			runStartedAt: new DateTime("2024-03-23T11:02:48Z"),
+		});
+		expect(run.waitingDuration?.toHumanReadableFormat()).toEqual("4m 18s");
+	});
+
+	it("should return null waiting duration without runStartedAt", () => {
+		const run = new GitHubWorkflowRun({
+			id: 123,
+			runNumber: 3,
+			name: null,
+			displayTitle: "abc",
+			path: "abc.yml",
+			event: "push",
+			conclusion: "failure",
+			workflowId: 88,
+			createdAt: new DateTime("2024-03-23T10:58:30Z"),
+			updatedAt: new DateTime("2024-03-23T11:07:49Z"),
+		});
+		expect(run.waitingDuration).toBeNull();
+	});
+
 	it("should return date", () => {
 		const run = new GitHubWorkflowRun({
 			id: 123,

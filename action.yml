@@ -32,6 +32,10 @@ inputs:
     description: Exclude workflow runs triggered by pull requests from the metrics
     required: false
     default: "false"
+  include-queue-time:
+    description: Show the time spent waiting for a runner as a line over the duration bars
+    required: false
+    default: "false"
   label:
     description: The label for GitHub issues that the GitHub Action creates
     required: false

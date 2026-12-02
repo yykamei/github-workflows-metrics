@@ -128,6 +128,39 @@ describe("Input", () => {
 		).toThrowError("exclude-pull-requests must be true or false");
 	});
 
+	it("should parse include-queue-time", () => {
+		vi.spyOn(context, "repo", "get").mockReturnValue({
+			owner: "yykamei",
+			repo: "test-repo",
+		});
+		expect(
+			new Input(
+				context,
+				vi.fn(() => "true"),
+			).includeQueueTime,
+		).toBe(true);
+		expect(
+			new Input(
+				context,
+				vi.fn(() => "false"),
+			).includeQueueTime,
+		).toBe(false);
+	});
+
+	it("should throw an error with the unsupported include-queue-time", () => {
+		vi.spyOn(context, "repo", "get").mockReturnValue({
+			owner: "yykamei",
+			repo: "test-repo",
+		});
+		expect(
+			() =>
+				new Input(
+					context,
+					vi.fn(() => "yes"),
+				).includeQueueTime,
+		).toThrowError("include-queue-time must be true or false");
+	});
+
 	it("should throw an error with the unsupported range", () => {
 		vi.spyOn(context, "repo", "get").mockReturnValue({
 			owner: "yykamei",

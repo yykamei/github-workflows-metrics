@@ -24,6 +24,13 @@ export class GitHubWorkflowRun {
 		);
 	}
 
+	get waitingDuration(): Duration | null {
+		if (!this.parameters.runStartedAt) {
+			return null;
+		}
+		return this.parameters.runStartedAt.minus(this.parameters.createdAt);
+	}
+
 	/**
 	 * Checks if the workflow run is outlier or not.
 	 * Currently, it marks itself as outlier when duration of the workflow run is more than 6 hours.
