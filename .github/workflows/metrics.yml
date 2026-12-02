@@ -12,3 +12,5 @@ jobs:
         with:
           only: ci.yml
           status: success
+          exclude-pull-requests: true
+          include-queue-time: true
