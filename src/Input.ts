@@ -34,6 +34,19 @@ export class Input {
 		return only.split(/\s*,\s*/);
 	}
 
+	get excludePullRequests(): boolean {
+		const s = this.getInputFn("exclude-pull-requests");
+		switch (s) {
+			case "true":
+				return true;
+			case "false":
+			case "":
+				return false;
+			default:
+				throw new Error("exclude-pull-requests must be true or false");
+		}
+	}
+
 	get status(): WorkflowStatus | undefined {
 		const s = this.getInputFn("status");
 		switch (s) {

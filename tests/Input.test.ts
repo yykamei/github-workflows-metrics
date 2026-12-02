@@ -89,6 +89,45 @@ describe("Input", () => {
 		expect(input.status).toBeUndefined();
 	});
 
+	it("should parse exclude-pull-requests", () => {
+		vi.spyOn(context, "repo", "get").mockReturnValue({
+			owner: "yykamei",
+			repo: "test-repo",
+		});
+		expect(
+			new Input(
+				context,
+				vi.fn(() => "true"),
+			).excludePullRequests,
+		).toBe(true);
+		expect(
+			new Input(
+				context,
+				vi.fn(() => "false"),
+			).excludePullRequests,
+		).toBe(false);
+		expect(
+			new Input(
+				context,
+				vi.fn(() => ""),
+			).excludePullRequests,
+		).toBe(false);
+	});
+
+	it("should throw an error with the unsupported exclude-pull-requests", () => {
+		vi.spyOn(context, "repo", "get").mockReturnValue({
+			owner: "yykamei",
+			repo: "test-repo",
+		});
+		expect(
+			() =>
+				new Input(
+					context,
+					vi.fn(() => "yes"),
+				).excludePullRequests,
+		).toThrowError("exclude-pull-requests must be true or false");
+	});
+
 	it("should throw an error with the unsupported range", () => {
 		vi.spyOn(context, "repo", "get").mockReturnValue({
 			owner: "yykamei",

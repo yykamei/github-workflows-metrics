@@ -53,14 +53,15 @@ jobs:
 
 ## Inputs
 
-| Name      | Description                                                                                      | Required | Default                  |
-| --------- | ------------------------------------------------------------------------------------------------ | -------- | ------------------------ |
-| range     | The range of time to measure the workflows. This can be: 7days, 14days, 30days                   | false    | 30days                   |
-| aggregate | Determines how the workflow metrics should be aggregated. This can be: average, median, min, max | false    | average                  |
-| only      | Only the specified workflows will be measured. This is supposed to be comma-separated list       | false    | ""                       |
-| status    | Only the workflows with the specified status will be measured.                                   | false    | ""                       |
-| label     | The label for GitHub issues that the GitHub Action creates                                       | false    | github-workflows-metrics |
-| token     | The GitHub token used to create an authenticated client                                          | false    | ${{ github.token }}      |
+| Name                  | Description                                                                                      | Required | Default                  |
+| --------------------- | ------------------------------------------------------------------------------------------------ | -------- | ------------------------ |
+| range                 | The range of time to measure the workflows. This can be: 7days, 14days, 30days                   | false    | 30days                   |
+| aggregate             | Determines how the workflow metrics should be aggregated. This can be: average, median, min, max | false    | average                  |
+| only                  | Only the specified workflows will be measured. This is supposed to be comma-separated list       | false    | ""                       |
+| status                | Only the workflows with the specified status will be measured.                                   | false    | ""                       |
+| exclude-pull-requests | Exclude workflow runs triggered by pull requests from the metrics                                | false    | false                    |
+| label                 | The label for GitHub issues that the GitHub Action creates                                       | false    | github-workflows-metrics |
+| token                 | The GitHub token used to create an authenticated client                                          | false    | ${{ github.token }}      |
 
 ## Caveat
 
